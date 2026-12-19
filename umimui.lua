@@ -114,7 +114,7 @@ getgenv().ExunysDeveloperAimbot = {
 	Settings = {
 		Enabled = true,
 
-		TeamCheck = false,
+		TeamCheck = true,
 		AliveCheck = true,
 		WallCheck = false,
 
@@ -134,7 +134,7 @@ getgenv().ExunysDeveloperAimbot = {
 	Triggerbot = {
 		Enabled = false,
 
-		TeamCheck = false,
+		TeamCheck = true,
 		AliveCheck = true,
 		AimLockedCheck = false,
 
@@ -191,13 +191,38 @@ setrenderproperty(Environment.FOVCircleOutline, "Visible", false)
 
 --// Core Functions
 
+local GetTeamObj = LPH_NO_VIRTUALIZE(function(Player)
+	return Player and __index(Player, "Team")
+end)
+
 local GetTeamName = LPH_NO_VIRTUALIZE(function(Player)
-	local Team = Player and __index(Player, "Team")
+	local Team = GetTeamObj(Player)
 	return Team and __index(Team, "Name") or TeamRules.NEUTRAL_TEAM
 end)
 
-local IsAllowedByTeamRules = LPH_NO_VIRTUALIZE(function(LocalTeam, TargetTeam, ForTeleport)
-	if TargetTeam == TeamRules.AFK_TEAM then
+local IsAllowedByTeamRules = LPH_NO_VIRTUALIZE(function(LocalPlayerObj, TargetPlayerObj, ForTeleport)
+	local LocalTeamObj = GetTeamObj(LocalPlayerObj)
+	local TargetTeamObj = GetTeamObj(TargetPlayerObj)
+
+	local LocalTeam = LocalTeamObj and __index(LocalTeamObj, "Name") or TeamRules.NEUTRAL_TEAM
+	local TargetTeam = TargetTeamObj and __index(TargetTeamObj, "Name") or TeamRules.NEUTRAL_TEAM
+
+	if TargetTeam == TeamRules.AFK_TEAM or LocalTeam == TeamRules.AFK_TEAM then
+		return false
+	end
+
+	-- Both on no team at all -> allow aiming
+	if LocalTeamObj == nil and TargetTeamObj == nil then
+		return true
+	end
+
+	-- Only one is on no team (or Team is nil) -> do not treat as opposite team
+	if LocalTeamObj == nil or TargetTeamObj == nil then
+		return false
+	end
+
+	-- Same team object -> never target
+	if LocalTeamObj == TargetTeamObj then
 		return false
 	end
 
@@ -207,7 +232,7 @@ local IsAllowedByTeamRules = LPH_NO_VIRTUALIZE(function(LocalTeam, TargetTeam, F
 
 	local RequiredRival = TeamRules.RIVAL_TEAMS[LocalTeam]
 	if RequiredRival then
-		return TargetTeam == requiredRival
+		return TargetTeam == RequiredRival
 	end
 
 	if TeamRules.FFA_TEAMS[LocalTeam] then
@@ -274,7 +299,7 @@ local HasEligibleTargetInFOV = LPH_NO_VIRTUALIZE(function(Radius)
 			continue
 		end
 
-		if Settings.TeamCheck and not IsAllowedByTeamRules(LocalTeam, GetTeamName(Player), false) then
+		if Settings.TeamCheck and not IsAllowedByTeamRules(LocalPlayer, Player, false) then
 			continue
 		end
 
@@ -321,7 +346,7 @@ local GetClosestPlayer = LPH_NO_VIRTUALIZE(function(Aux)
 			if Value ~= LocalPlayer and not tablefind(Environment.Blacklisted, __index(Value, "Name")) and Character and FindFirstChild(Character, LockPart) and Humanoid then
 				local PartPosition = __index(Character[LockPart], "Position")
 
-				if Settings.TeamCheck and not IsAllowedByTeamRules(LocalTeam, GetTeamName(Value), false) then
+				if Settings.TeamCheck and not IsAllowedByTeamRules(LocalPlayer, Value, false) then
 					continue
 				end
 
@@ -364,7 +389,7 @@ local GetClosestPlayer = LPH_NO_VIRTUALIZE(function(Aux)
 		local LockedPart = LockedChar and FindFirstChild(LockedChar, LockPart)
 		local LockedHumanoid = LockedChar and FindFirstChildOfClass(LockedChar, "Humanoid")
 
-		local InvalidTeam = Settings.TeamCheck and not IsAllowedByTeamRules(LocalTeam, GetTeamName(LockedPlayer), false)
+		local InvalidTeam = Settings.TeamCheck and not IsAllowedByTeamRules(LocalPlayer, LockedPlayer, false)
 		local InvalidHealth = Settings.AliveCheck and (not LockedHumanoid or __index(LockedHumanoid, "Health") <= 0)
 
 		if not LockedPart or InvalidTeam or InvalidHealth then
@@ -397,7 +422,7 @@ local Load = function()
 						return
 					end
 
-					if Triggerbot.TeamCheck and not IsAllowedByTeamRules(LocalTeam, GetTeamName(Player), false) then
+					if Triggerbot.TeamCheck and not IsAllowedByTeamRules(LocalPlayer, Player, false) then
 						return
 					end
 
